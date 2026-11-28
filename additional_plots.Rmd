@@ -1,0 +1,195 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+source("R/common.R", local = knitr::knit_global())
+source("R/externals.R", local = knitr::knit_global())
+library(sf)
+```
+
+# Greater Manchester Local Nature Recovery Strategy 
+https://www.data.gov.uk/dataset/10e87b90-3a79-4b2f-8cdf-7777ce24009e/greater-manchester-local-nature-recovery-strategy
+https://www.greatermanchester-ca.gov.uk/what-we-do/environment/natural-environment/our-plan-for-nature-recovery/gm-nature-network/
+
+```{r}
+nature_of_importance = st_read(to_external_location('recover_strategy_areas_of_importance_aug_2025'))
+plot(nature_of_importance)
+```
+
+```{r}
+nature_possible_importance = st_read(to_external_location('recover_strategy_areas_possible_importance_aug_2025_aug_2025'))
+nature_possible_importance = nature_possible_importance %>%
+  st_zm(drop = TRUE, what = "ZM") %>%   # Drop the Z dimension
+  filter(!st_is_empty(.)) %>%           # Remove the 2 empty geometries
+  st_make_valid()                        # Repair any invalid polygon rings
+
+plot(nature_possible_importance)
+```
+
+```{r}
+m60_ringroad_shape = st_read(EXTERNAL_SHP_RINGROAD)
+
+map_plot_extent = st_bbox(m60_ringroad_shape)
+PLOT_PADDING_Y = 200
+PLOT_PADDING_X = 2000
+
+ggplot() +
+    coord_fixed() +
+    geom_sf(data = m60_ringroad_shape, aes(fill = "M60 Ring Road")) +
+    geom_sf(data = nature_of_importance, aes(fill = "Core Local Nature Sites")) + 
+    geom_sf(data = nature_possible_importance, aes(fill = "Opportunity Areas")) + 
+    scale_fill_manual(
+      name = "Legend", # Or set to NULL to hide the legend title
+      values = c(
+        "Inside M60 Ring Road" = "lightgrey",
+        "Core Local Nature Sites" = "darkgreen",
+        "Opportunity Areas" = "green"
+      )
+    ) +
+    coord_sf(
+      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
+      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
+      expand = FALSE
+    ) +
+    theme_minimal() + 
+    theme_void() + 
+    theme(
+      legend.box      = "vertical",
+      legend.title    = element_text(face = "bold", size = 7),
+      legend.text =  element_text(size = 6)
+    )
+```
+
+```{r}
+# Build M60 interior polygon (handles LINESTRING or POLYGON inputs)
+if (any(grepl("LINE", st_geometry_type(m60_ringroad_shape)))) {
+  m60_interior <- m60_ringroad_shape %>%
+    st_zm(drop = TRUE, what = "ZM") %>%
+    st_snap_to_grid(size = 1) %>%
+    st_union() %>%
+    st_polygonize() %>%
+    st_collection_extract("POLYGON") %>%
+    st_make_valid()
+} else {
+  m60_interior <- m60_ringroad_shape %>%
+    st_zm(drop = TRUE, what = "ZM") %>%
+    st_union() %>%
+    st_make_valid()
+}
+
+# Match CRS and clip greenspace to inside the M60 ring road
+nature_of_importance <- st_transform(nature_of_importance, st_crs(m60_interior))
+nature_possible_importance <- st_transform(nature_possible_importance, st_crs(m60_interior))
+
+core_inside <- st_intersection(nature_of_importance, m60_interior)
+opp_inside  <- st_intersection(nature_possible_importance, m60_interior)
+
+map_plot_extent <- st_bbox(m60_ringroad_shape)
+PLOT_PADDING_Y <- 200
+PLOT_PADDING_X <- 2000
+
+greenspace_plot = ggplot() +
+  geom_sf(
+    data = opp_inside,
+    aes(fill = "Opportunity Areas"),
+    colour = NA
+  ) +
+  geom_sf(
+    data = core_inside,
+    aes(fill = "Core Local Nature Sites"),
+    colour = NA
+  ) +
+  scale_fill_manual(
+    name = "Legend",
+    values = c(
+      "Core Local Nature Sites" = "darkgreen",
+      "Opportunity Areas" = "green"
+    )
+  ) +
+  coord_sf(
+    xlim = c(map_plot_extent["xmin"] - PLOT_PADDING_X, map_plot_extent["xmax"] + PLOT_PADDING_X),
+    ylim = c(map_plot_extent["ymin"] - PLOT_PADDING_Y, map_plot_extent["ymax"] + PLOT_PADDING_Y),
+    expand = FALSE
+  ) +
+  theme_void() +
+  theme(
+    legend.box   = "vertical",
+    legend.title = element_text(face = "bold", size = 7),
+    legend.text  = element_text(size = 6)
+  )
+greenspace_plot
+```
+
+
+# House Price per Square Metre in England and Wales
+https://data.london.gov.uk/dataset/house-price-per-square-metre-in-england-and-wales-epo9w
+
+```{r}
+m60_outward_codes <- c(
+  # Wholly inside M60
+  "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9",
+  "M11", "M12", "M13", "M14", "M15", "M16", "M18", "M19",
+  "M20", "M21", "M32", "M50", "M60", "M61", "M99",
+  # Straddling M60 (included so no inside properties are missed)
+  "M17", "M22", "M23", "M25", "M27", "M30", "M33", "M34", 
+  "M35", "M40", "M41", "M43",
+  "SK1", "SK3", "SK4", "SK5", "SK8", "OL9"
+)
+```
+
+```{r}
+target_year = 2022
+
+house_price_per_metre = bind_rows(
+  read_csv(to_external_location('house_price_per_metre_2024/Bury_link_26122024.csv')), 
+  read_csv(to_external_location('house_price_per_metre_2024/Oldham_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Stockport_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Trafford_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Manchester_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Salford_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Tameside_link_26122024.csv'))
+) %>%
+  filter(year == target_year) %>%
+  mutate(mapit_code = str_replace(postcode, " ", ""))
+
+house_price_per_metre
+```
+
+
+```{r}
+postcodes = st_read(to_external_location('m60_postcodes_shape'))
+plot(postcodes)
+```
+```{r}
+postcodes_trans = st_transform(postcodes, st_crs(m60_interior))
+postcodes_trans_inside = st_intersection(postcodes_trans, m60_interior)
+```
+
+```{r}
+postcodes_price_per_m = postcodes_trans_inside %>% left_join(house_price_per_metre, by = 'mapit_code')
+
+ggplot() +
+    coord_fixed() +
+    geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
+    geom_sf(data = postcodes_price_per_m, colour = NA, aes(fill = priceper)) + 
+    coord_sf(
+      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
+      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
+      expand = FALSE
+    ) +
+    theme_minimal() + 
+    theme_void() + 
+    theme(
+      legend.box      = "vertical",
+      legend.title    = element_text(face = "bold", size = 7),
+      legend.text =  element_text(size = 6)
+    ) +
+    scale_fill_gradient(
+      name = paste("Price per metre (", target_year, ")", sep = ""),
+      low = "yellow",
+      high = "red"
+    )
+```
