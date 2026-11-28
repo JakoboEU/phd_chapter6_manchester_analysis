@@ -1,0 +1,128 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+source("R/common.R", local = knitr::knit_global())
+source("R/externals.R", local = knitr::knit_global())
+library(ggplot2)
+library(sf)
+library(raster)
+library(grid)
+library(scales)
+library(gridExtra)
+```
+
+```{r}
+cluster_json = read_input_json(CLUSTER_JSON)
+
+row_to_df = function(x) {
+  tibble(
+    cluster_id = as.factor(x$cluster_id),
+    cluster_name = x$cluster_name,
+    representative_plot_image = x$representative_plot_image
+  )
+}
+
+core_clusters = map_dfr(cluster_json, row_to_df)
+core_clusters
+```
+
+```{r}
+colour_manual_cluster = colour_scale(core_clusters %>% append_palette())
+```
+
+```{r}
+assigned_clusters = read_input_csv(ALL_POTENTIAL_SURVEY_SITE_PREDICTORS) %>% 
+  dplyr::select(identity, assigned_cluster_id) %>%
+  rename(title = identity, cluster_id = assigned_cluster_id) %>%
+  mutate(cluster_id = as.factor(cluster_id))
+assigned_clusters
+```
+
+```{r}
+survey_squares = st_read(EXTERNAL_SHP_SURVEY_SQUARES)
+survey_points = survey_squares %>% 
+  st_centroid() %>% 
+  left_join(assigned_clusters) %>% 
+  filter(!is.na(cluster_id)) %>%
+  left_join(core_clusters)
+plot(survey_points[,c('cluster_id')])
+```
+
+```{r}
+m60_ringroad_shape = st_read(EXTERNAL_SHP_RINGROAD)
+
+map_plot_extent = st_bbox(m60_ringroad_shape)
+PLOT_PADDING_Y = 200
+PLOT_PADDING_X = 2000
+
+map_plot = 
+  ggplot() +
+    coord_fixed() +
+    geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
+    geom_sf(data = survey_points, aes(colour = cluster_name), size = 0.5, shape = 16) + 
+    coord_sf(
+      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
+      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
+      expand = FALSE
+    ) +
+    theme_minimal() + 
+    theme_void() + 
+    theme(
+      legend.box      = "vertical",
+      legend.title    = element_text(face = "bold", size = 7),
+      legend.text =  element_text(size = 6)
+    ) +
+    labs(colour = 'Cluster') + 
+    colour_manual_cluster
+
+map_plot
+```
+
+
+```{r}
+map_plot + facet_wrap(~cluster_name) + theme(legend.position = 'none')
+```
+
+```{r}
+label_a <- textGrob("A", gp = gpar(fontface = "bold", fontsize = 12))
+label_b <- textGrob("B", gp = gpar(fontface = "bold", fontsize = 12))
+
+layout_matrix <- rbind(
+  c(1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),  # Row 1: Label A (cell 1), Grob 1 (cell 2, spanning 9 columns)
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2), # Rows 2-6: Grob 1 continues
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),  # Row 7: Label B (cell 3), Grob 2 (cell 4, spanning 9 columns)
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4), # Rows 8-11: Grob 2 continues
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4)
+)
+
+jpeg('output/all_potential_survey_square_clusters.jpg', width = 2100, height = 2700, units = "px", res = 300)
+# Create a list of grobs in the order of the layout matrix
+grobs_list <- list(
+  label_a, map_plot,
+  label_b, map_plot + facet_wrap(~cluster_name, labeller = as_labeller(wrap_format(35))) + theme(legend.position = 'none', strip.text = element_text(size = 7))
+)
+
+# Arrange the grobs using the layout matrix
+grid.arrange(
+  grobs = grobs_list,
+  layout_matrix = layout_matrix,
+  respect = TRUE
+)
+
+dev.off()
+```
