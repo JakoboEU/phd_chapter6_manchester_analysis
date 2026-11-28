@@ -30,15 +30,21 @@ core_clusters
 ```
 
 ```{r}
-colour_manual_cluster = colour_scale(core_clusters %>% append_palette())
-```
-
-```{r}
 assigned_clusters = read_input_csv(ALL_POTENTIAL_SURVEY_SITE_PREDICTORS) %>% 
-  dplyr::select(identity, assigned_cluster_id) %>%
+  dplyr::select(identity, assigned_cluster_id, ndvi) %>%
   rename(title = identity, cluster_id = assigned_cluster_id) %>%
   mutate(cluster_id = as.factor(cluster_id))
 assigned_clusters
+```
+
+```{r}
+cluster_avg_ndvi = assigned_clusters %>% group_by(cluster_id) %>% summarise(avg_ndvi = mean(ndvi))
+cluster_avg_ndvi
+```
+
+```{r}
+core_clusters_by_ndvi_with_colours = core_clusters %>% left_join(cluster_avg_ndvi, by = 'cluster_id') %>% arrange(avg_ndvi) %>% append_palette()
+colour_manual_cluster = colour_scale(core_clusters_by_ndvi_with_colours)
 ```
 
 ```{r}
@@ -47,7 +53,8 @@ survey_points = survey_squares %>%
   st_centroid() %>% 
   left_join(assigned_clusters) %>% 
   filter(!is.na(cluster_id)) %>%
-  left_join(core_clusters)
+  left_join(core_clusters, by = 'cluster_id') %>% 
+  mutate(cluster_name = factor(cluster_name, levels = core_clusters_by_ndvi_with_colours$cluster_name))
 plot(survey_points[,c('cluster_id')])
 ```
 
