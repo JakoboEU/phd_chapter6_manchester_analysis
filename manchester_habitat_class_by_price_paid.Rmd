@@ -1,0 +1,80 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+ 
+
+```{r}
+source("R/common.R", local = knitr::knit_global())
+source("R/externals.R", local = knitr::knit_global())
+```
+
+
+```{r}
+cluster_json = read_input_json(CLUSTER_JSON)
+
+row_to_df = function(x) {
+  tibble(
+    cluster_id = as.factor(x$cluster_id),
+    cluster_name = x$cluster_name
+  )
+}
+
+core_clusters = map_dfr(cluster_json, row_to_df)
+core_clusters
+```
+
+```{r}
+colour_manual_cluster = colour_scale(core_clusters %>% append_palette())
+```
+
+```{r}
+title_to_cluster = read_input_csv(ALL_POTENTIAL_SURVEY_SITE_PREDICTORS) %>% 
+  dplyr::select(identity, assigned_cluster_id) %>%
+  filter(!is.na(assigned_cluster_id)) %>%
+  rename(title = identity, cluster_id = assigned_cluster_id) %>%
+  mutate(cluster_id = factor(cluster_id))
+head(title_to_cluster)
+```
+
+
+```{r}
+price_paid_data = st_read(EXTERNAL_SHP_PRICE_PAID_BY_POSTCODE) %>% st_drop_geometry()
+head(price_paid_data)
+```
+
+```{r}
+survey_squares = st_read(EXTERNAL_SHP_SURVEY_SQUARES) %>% st_drop_geometry()
+head(survey_squares)
+```
+```{r}
+core_clusters = core_clusters %>% 
+  mutate(cluster_id = factor(cluster_id, levels = c(4, 5, 8, 2, 3, 7, 0, 1, 6)))
+core_clusters = core_clusters %>%
+  mutate(cluster_name = factor(cluster_name, levels = core_clusters$cluster_name[order(core_clusters$cluster_id)]))
+core_clusters
+```
+
+```{r}
+plots_cluster_and_price_paid = survey_squares %>% 
+  left_join(price_paid_data, by = c('left', 'right', 'top', 'bottom')) %>%
+  dplyr::select(title, avg) %>%
+  left_join(title_to_cluster, by = 'title') %>%
+  filter(!is.na(avg)) %>%
+  left_join(core_clusters, by = 'cluster_id') %>%
+  filter(!is.na(cluster_name))
+plots_cluster_and_price_paid
+```
+
+```{r}
+ggplot(plots_cluster_and_price_paid, aes(x = cluster_name, y = log10(avg), colour = cluster_name)) + 
+  geom_boxplot() +
+  geom_smooth(method = "glm", se=TRUE, aes(group=1)) +
+  scale_x_discrete(labels = function(x) str_wrap(x, width = 25)) +
+  xlab('Cluster from most to least desired') + ylab('Average price\npaid since 2020\n(log base 10)') +
+  theme_minimal() + 
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1), legend.position = 'none') +
+  colour_manual_cluster
+ggsave('output/cluster_to_price_paid.jpg')
+```
