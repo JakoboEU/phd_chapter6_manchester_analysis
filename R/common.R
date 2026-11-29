@@ -9,6 +9,7 @@ library(tidyverse)
 INPUT_DIR = 'input'
 
 ALL_POTENTIAL_SURVEY_SITE_PREDICTORS = 'all_potential_survey_square_clusters.csv'
+ALL_SITE_PREDICTORS = "all-habitats-clusters.csv"
 CLUSTER_JSON = 'clusters.json'
 
 input_file = function(filename) {

@@ -29,6 +29,7 @@ core_clusters = map_dfr(cluster_json, row_to_df)
 core_clusters
 ```
 
+# Using Potential Site Predictors
 ```{r}
 assigned_clusters = read_input_csv(ALL_POTENTIAL_SURVEY_SITE_PREDICTORS) %>% 
   dplyr::select(identity, assigned_cluster_id, ndvi) %>%
@@ -51,7 +52,7 @@ colour_manual_cluster = colour_scale(core_clusters_by_ndvi_with_colours)
 survey_squares = st_read(EXTERNAL_SHP_SURVEY_SQUARES)
 survey_points = survey_squares %>% 
   st_centroid() %>% 
-  left_join(assigned_clusters) %>% 
+  left_join(assigned_clusters, by = 'title') %>% 
   filter(!is.na(cluster_id)) %>%
   left_join(core_clusters, by = 'cluster_id') %>% 
   mutate(cluster_name = factor(cluster_name, levels = core_clusters_by_ndvi_with_colours$cluster_name))
@@ -118,6 +119,113 @@ layout_matrix <- rbind(
 )
 
 jpeg('output/all_potential_survey_square_clusters.jpg', width = 2100, height = 2700, units = "px", res = 300)
+# Create a list of grobs in the order of the layout matrix
+grobs_list <- list(
+  label_a, map_plot,
+  label_b, map_plot + facet_wrap(~cluster_name, labeller = as_labeller(wrap_format(35))) + theme(legend.position = 'none', strip.text = element_text(size = 7))
+)
+
+# Arrange the grobs using the layout matrix
+grid.arrange(
+  grobs = grobs_list,
+  layout_matrix = layout_matrix,
+  respect = TRUE
+)
+
+dev.off()
+```
+
+# Using All 20x20 m Grid Predictors
+```{r}
+assigned_clusters = read_input_csv(ALL_SITE_PREDICTORS) %>% 
+  dplyr::select(identity, assigned_cluster_id, ndvi) %>%
+  filter(!is.na(assigned_cluster_id)) %>%
+  rename(id = identity, cluster_id = assigned_cluster_id) %>%
+  mutate(cluster_id = as.factor(cluster_id))
+assigned_clusters
+```
+
+```{r}
+cluster_avg_ndvi = assigned_clusters %>% group_by(cluster_id) %>% summarise(avg_ndvi = mean(ndvi))
+cluster_avg_ndvi
+```
+
+```{r}
+core_clusters_by_ndvi_with_colours = core_clusters %>% left_join(cluster_avg_ndvi, by = 'cluster_id') %>% arrange(avg_ndvi) %>% append_palette()
+colour_manual_cluster = colour_scale(core_clusters_by_ndvi_with_colours)
+```
+
+```{r}
+survey_squares = st_read(EXTERNAL_SHP_GRID20)
+survey_points = survey_squares %>% 
+  st_centroid() %>% 
+  left_join(assigned_clusters, by = 'id') %>% 
+  filter(!is.na(cluster_id)) %>%
+  left_join(core_clusters, by = 'cluster_id') %>% 
+  mutate(cluster_name = factor(cluster_name, levels = core_clusters_by_ndvi_with_colours$cluster_name))
+plot(survey_points[,c('cluster_id')])
+```
+
+```{r}
+m60_ringroad_shape = st_read(EXTERNAL_SHP_RINGROAD)
+
+map_plot_extent = st_bbox(m60_ringroad_shape)
+PLOT_PADDING_Y = 200
+PLOT_PADDING_X = 2000
+
+map_plot = 
+  ggplot() +
+    coord_fixed() +
+    geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
+    geom_sf(data = survey_points, aes(colour = cluster_name), size = 0.5, shape = 16) + 
+    coord_sf(
+      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
+      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
+      expand = FALSE
+    ) +
+    theme_minimal() + 
+    theme_void() + 
+    theme(
+      legend.box      = "vertical",
+      legend.title    = element_text(face = "bold", size = 7),
+      legend.text =  element_text(size = 6)
+    ) +
+    labs(colour = 'Cluster') + 
+    colour_manual_cluster
+
+map_plot
+```
+
+
+```{r}
+map_plot + facet_wrap(~cluster_name) + theme(legend.position = 'none')
+```
+
+```{r}
+label_a <- textGrob("A", gp = gpar(fontface = "bold", fontsize = 12))
+label_b <- textGrob("B", gp = gpar(fontface = "bold", fontsize = 12))
+
+layout_matrix <- rbind(
+  c(1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),  # Row 1: Label A (cell 1), Grob 1 (cell 2, spanning 9 columns)
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2), # Rows 2-6: Grob 1 continues
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),  # Row 7: Label B (cell 3), Grob 2 (cell 4, spanning 9 columns)
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4), # Rows 8-11: Grob 2 continues
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4)
+)
+
+jpeg('output/all_square_clusters.jpg', width = 2100, height = 2700, units = "px", res = 300)
 # Create a list of grobs in the order of the layout matrix
 grobs_list <- list(
   label_a, map_plot,
