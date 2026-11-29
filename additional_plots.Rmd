@@ -8,6 +8,8 @@ output: html_notebook
 source("R/common.R", local = knitr::knit_global())
 source("R/externals.R", local = knitr::knit_global())
 library(sf)
+library(grid)
+library(gridExtra)
 ```
 
 # Greater Manchester Local Nature Recovery Strategy 
@@ -103,7 +105,7 @@ greenspace_plot = ggplot() +
     colour = NA
   ) +
   scale_fill_manual(
-    name = "Legend",
+    name = "Site\ndesignation",
     values = c(
       "Core Local Nature Sites" = "darkgreen",
       "Opportunity Areas" = "green"
@@ -118,7 +120,8 @@ greenspace_plot = ggplot() +
   theme(
     legend.box   = "vertical",
     legend.title = element_text(face = "bold", size = 7),
-    legend.text  = element_text(size = 6)
+    legend.text  = element_text(size = 6),
+    legend.position = 'bottom'
   )
 greenspace_plot
 ```
@@ -141,7 +144,7 @@ m60_outward_codes <- c(
 ```
 
 ```{r}
-target_year = 2022
+target_year = 2023
 
 house_price_per_metre = bind_rows(
   read_csv(to_external_location('house_price_per_metre_2024/Bury_link_26122024.csv')), 
@@ -150,7 +153,10 @@ house_price_per_metre = bind_rows(
   read_csv(to_external_location('house_price_per_metre_2024/Trafford_link_26122024.csv')),
   read_csv(to_external_location('house_price_per_metre_2024/Manchester_link_26122024.csv')),
   read_csv(to_external_location('house_price_per_metre_2024/Salford_link_26122024.csv')),
-  read_csv(to_external_location('house_price_per_metre_2024/Tameside_link_26122024.csv'))
+  read_csv(to_external_location('house_price_per_metre_2024/Tameside_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Bolton_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Rochdale_link_26122024.csv')),
+  read_csv(to_external_location('house_price_per_metre_2024/Wigan_link_26122024.csv'))
 ) %>%
   filter(year == target_year) %>%
   mutate(mapit_code = str_replace(postcode, " ", ""))
@@ -158,20 +164,40 @@ house_price_per_metre = bind_rows(
 house_price_per_metre
 ```
 
+```{r}
+max(house_price_per_metre$priceper, na.rm = T)
+house_price_per_metre_binned <- house_price_per_metre %>%
+  mutate(
+    bucket = cut(
+      priceper,
+      breaks = seq(0, 45000, by = 1000), # or explicit cutpoints: c(0, 10, 25, 50, 100)
+      include.lowest = TRUE,          # includes the lowest value in the first bin
+      right = FALSE                   # [a, b) intervals: lower bound inclusive, upper exclusive
+    )
+  )
+
+ggplot(house_price_per_metre_binned, aes(x = bucket)) + geom_bar() + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+```
+```{r}
+max_price_per_m = 7000
+```
 
 ```{r}
 postcodes = st_read(to_external_location('m60_postcodes_shape'))
 plot(postcodes)
 ```
+
 ```{r}
 postcodes_trans = st_transform(postcodes, st_crs(m60_interior))
 postcodes_trans_inside = st_intersection(postcodes_trans, m60_interior)
 ```
 
 ```{r}
-postcodes_price_per_m = postcodes_trans_inside %>% left_join(house_price_per_metre, by = 'mapit_code')
+house_price_per_metre_filtered = house_price_per_metre %>% filter(priceper <= max_price_per_m) %>% dplyr::select(mapit_code, priceper)
 
-ggplot() +
+postcodes_price_per_m = postcodes_trans_inside %>% left_join(house_price_per_metre_filtered, by = 'mapit_code')
+
+price_paid_per_m = ggplot() +
     coord_fixed() +
     geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
     geom_sf(data = postcodes_price_per_m, colour = NA, aes(fill = priceper)) + 
@@ -185,11 +211,41 @@ ggplot() +
     theme(
       legend.box      = "vertical",
       legend.title    = element_text(face = "bold", size = 7),
-      legend.text =  element_text(size = 6)
+      legend.text =  element_text(size = 6),
+      legend.position = 'bottom'
     ) +
-    scale_fill_gradient(
-      name = paste("Price per metre (", target_year, ")", sep = ""),
-      low = "yellow",
-      high = "red"
-    )
+    scale_fill_distiller( name = paste("Price per metre\npaid(", target_year, ")", sep = ""), palette = "YlOrRd", direction = 1, na.value = "grey95")
+price_paid_per_m
+```
+# Create figure
+```{r}
+label_a <- textGrob("A", gp = gpar(fontface = "bold", fontsize = 12))
+label_b <- textGrob("B", gp = gpar(fontface = "bold", fontsize = 12))
+
+layout_matrix <- rbind(
+  c(1,  2, 2, 2, 2, 2, 2, 2, 2, 2,  3,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4)
+)
+
+jpeg('output/greenspace_strategy_and_price_paid_per_m.jpg', width = 2000, height = 900, units = "px", res = 300)
+# Create a list of grobs in the order of the layout matrix
+grobs_list <- list(
+  label_a, greenspace_plot,
+  label_b, price_paid_per_m
+)
+
+# Arrange the grobs using the layout matrix
+grid.arrange(
+  grobs = grobs_list,
+  layout_matrix = layout_matrix,
+  respect = TRUE
+)
+
+dev.off()
 ```
