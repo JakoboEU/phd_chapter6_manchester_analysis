@@ -12,6 +12,7 @@ library(raster)
 library(grid)
 library(scales)
 library(gridExtra)
+library(ggspatial)
 ```
 
 ```{r}
@@ -121,7 +122,16 @@ layout_matrix <- rbind(
 jpeg('output/all_potential_survey_square_clusters.jpg', width = 2100, height = 2700, units = "px", res = 300)
 # Create a list of grobs in the order of the layout matrix
 grobs_list <- list(
-  label_a, map_plot,
+  label_a, map_plot + 
+    annotation_scale(
+      location = "br",
+      width_hint = 0.2,
+      unit_category = "metric",
+      style = "ticks",
+      pad_x = unit(0.3, "cm"),
+      pad_y = unit(0.3, "cm"),
+      text_cex = 0.8
+    ),
   label_b, map_plot + facet_wrap(~cluster_name, labeller = as_labeller(wrap_format(35))) + theme(legend.position = 'none', strip.text = element_text(size = 7))
 )
 

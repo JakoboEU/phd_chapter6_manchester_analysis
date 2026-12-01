@@ -10,6 +10,7 @@ source("R/externals.R", local = knitr::knit_global())
 library(sf)
 library(grid)
 library(gridExtra)
+library(colorspace)
 ```
 
 # Greater Manchester Local Nature Recovery Strategy 
@@ -217,7 +218,7 @@ price_paid_per_m = ggplot() +
     scale_fill_distiller( name = paste("Price per metre\npaid(", target_year, ")", sep = ""), palette = "YlOrRd", direction = 1, na.value = "grey95")
 price_paid_per_m
 ```
-# Create figure
+# Create figure 1
 ```{r}
 label_a <- textGrob("A", gp = gpar(fontface = "bold", fontsize = 12))
 label_b <- textGrob("B", gp = gpar(fontface = "bold", fontsize = 12))
@@ -255,6 +256,7 @@ dev.off()
 os_greenspace = st_read(to_external_location('OSMasterMap/Greenspace.shp'))
 unique(os_greenspace$priFunc)
 ```
+
 ```{r}
 unique(os_greenspace$priForm)
 ```
@@ -272,7 +274,7 @@ useful_greenspace_inside_m60 <- st_intersection(useful_greenspace, m60_interior)
 PLOT_PADDING_Y = 200
 PLOT_PADDING_X = 2000
 
-ggplot() +
+greenspace = ggplot() +
     coord_fixed() +
     geom_sf(data = m60_ringroad_shape, aes(fill = "M60 Ring Road")) +
     geom_sf(data = useful_greenspace_inside_m60, colour = NA, aes(fill = priForm)) +  
@@ -298,7 +300,83 @@ ggplot() +
     theme(
       legend.box      = "vertical",
       legend.title    = element_text(face = "bold", size = 7),
-      legend.text =  element_text(size = 6)
+      legend.text =  element_text(size = 6),
+      legend.position = 'bottom',
+      legend.key.size = unit(0.3, "cm")
+    ) 
+greenspace
+```
+
+# Tree Canopies
+```{r}
+canopy = st_read(to_external_location('OSTreeData/Canopy_clean.shp'))
+canopy_m60 <- st_intersection(canopy, m60_interior)
+canopy_m60
+```
+
+
+```{r}
+PLOT_PADDING_Y = 200
+PLOT_PADDING_X = 2000
+
+canopy = ggplot() +
+    coord_fixed() +
+    geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
+    geom_sf(data = canopy_m60, colour = NA, aes(fill = mean)) + 
+    coord_sf(
+      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
+      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
+      expand = FALSE
+    ) +  
+    scale_fill_continuous_sequential(
+      palette = "Dark Mint",
+      rev = TRUE,              # Light (low) to dark (high)
+      c1 = 85,                 # Boost max saturation (default is ~55)
+      c2 = 35,                 # Add more color to the pale end so it isn't chalky
+      l1 = 20,                 # Deepen the darkest green for more contrast
+      name = "Mean Tree\nHeight (m)"
+    ) +
+    theme_minimal() + 
+    theme_void() + 
+    theme(
+      legend.box      = "vertical",
+      legend.title    = element_text(face = "bold", size = 7),
+      legend.text =  element_text(size = 6),
+      legend.position = 'bottom'
     )
-ggsave('output/designated_greenspace.jpg')
+canopy
+```
+
+# Create figure 2
+```{r}
+label_a <- textGrob("A", gp = gpar(fontface = "bold", fontsize = 12))
+label_b <- textGrob("B", gp = gpar(fontface = "bold", fontsize = 12))
+
+layout_matrix <- rbind(
+  c(1,  2, 2, 2, 2, 2, 2, 2, 2, 2,  3,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4),
+  c(NA, 2, 2, 2, 2, 2, 2, 2, 2, 2, NA,  4, 4, 4, 4, 4, 4, 4, 4, 4)
+)
+
+jpeg('output/greenspace_and_canopy.jpg', width = 2000, height = 900, units = "px", res = 300)
+# Create a list of grobs in the order of the layout matrix
+grobs_list <- list(
+  label_a, greenspace,
+  label_b, canopy
+)
+
+# Arrange the grobs using the layout matrix
+grid.arrange(
+  grobs = grobs_list,
+  layout_matrix = layout_matrix,
+  respect = TRUE
+)
+
+dev.off()
 ```
