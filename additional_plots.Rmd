@@ -36,9 +36,27 @@ plot(nature_possible_importance)
 m60_ringroad_shape = st_read(EXTERNAL_SHP_RINGROAD)
 
 map_plot_extent = st_bbox(m60_ringroad_shape)
-PLOT_PADDING_Y = 200
-PLOT_PADDING_X = 2000
+MANCHESTER_PLOT_PADDING_Y = 200
+MANCHESTER_PLOT_PADDING_X = 2000
 
+manchester_coords = coord_sf(
+  xlim = c(map_plot_extent['xmin'] - MANCHESTER_PLOT_PADDING_X, map_plot_extent['xmax'] + MANCHESTER_PLOT_PADDING_X), 
+  ylim = c(map_plot_extent['ymin'] - MANCHESTER_PLOT_PADDING_Y, map_plot_extent['ymax'] + MANCHESTER_PLOT_PADDING_Y), 
+  expand = FALSE
+)
+
+manchester_theme =
+    theme_minimal() + 
+    theme_void() + 
+    theme(
+      legend.box      = "vertical",
+      legend.title    = element_text(face = "bold", size = 7),
+      legend.text =  element_text(size = 6),
+      legend.position = 'bottom'
+    )
+```
+
+```{r}
 ggplot() +
     coord_fixed() +
     geom_sf(data = m60_ringroad_shape, aes(fill = "M60 Ring Road")) +
@@ -52,18 +70,8 @@ ggplot() +
         "Opportunity Areas" = "green"
       )
     ) +
-    coord_sf(
-      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
-      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
-      expand = FALSE
-    ) +
-    theme_minimal() + 
-    theme_void() + 
-    theme(
-      legend.box      = "vertical",
-      legend.title    = element_text(face = "bold", size = 7),
-      legend.text =  element_text(size = 6)
-    )
+    manchester_coords +
+    manchester_theme
 ```
 
 ```{r}
@@ -89,11 +97,9 @@ nature_possible_importance <- st_transform(nature_possible_importance, st_crs(m6
 
 core_inside <- st_intersection(nature_of_importance, m60_interior)
 opp_inside  <- st_intersection(nature_possible_importance, m60_interior)
+```
 
-map_plot_extent <- st_bbox(m60_ringroad_shape)
-PLOT_PADDING_Y <- 200
-PLOT_PADDING_X <- 2000
-
+```{r}
 greenspace_plot = ggplot() +
   geom_sf(
     data = opp_inside,
@@ -112,18 +118,8 @@ greenspace_plot = ggplot() +
       "Opportunity Areas" = "green"
     )
   ) +
-  coord_sf(
-    xlim = c(map_plot_extent["xmin"] - PLOT_PADDING_X, map_plot_extent["xmax"] + PLOT_PADDING_X),
-    ylim = c(map_plot_extent["ymin"] - PLOT_PADDING_Y, map_plot_extent["ymax"] + PLOT_PADDING_Y),
-    expand = FALSE
-  ) +
-  theme_void() +
-  theme(
-    legend.box   = "vertical",
-    legend.title = element_text(face = "bold", size = 7),
-    legend.text  = element_text(size = 6),
-    legend.position = 'bottom'
-  )
+  manchester_coords +
+  manchester_theme
 greenspace_plot
 ```
 
@@ -179,6 +175,7 @@ house_price_per_metre_binned <- house_price_per_metre %>%
 
 ggplot(house_price_per_metre_binned, aes(x = bucket)) + geom_bar() + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
 ```
+
 ```{r}
 max_price_per_m = 7000
 ```
@@ -197,27 +194,20 @@ postcodes_trans_inside = st_intersection(postcodes_trans, m60_interior)
 house_price_per_metre_filtered = house_price_per_metre %>% filter(priceper <= max_price_per_m) %>% dplyr::select(mapit_code, priceper)
 
 postcodes_price_per_m = postcodes_trans_inside %>% left_join(house_price_per_metre_filtered, by = 'mapit_code')
+```
 
+```{r}
 price_paid_per_m = ggplot() +
     coord_fixed() +
     geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
     geom_sf(data = postcodes_price_per_m, colour = NA, aes(fill = priceper)) + 
-    coord_sf(
-      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
-      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
-      expand = FALSE
-    ) +
-    theme_minimal() + 
-    theme_void() + 
-    theme(
-      legend.box      = "vertical",
-      legend.title    = element_text(face = "bold", size = 7),
-      legend.text =  element_text(size = 6),
-      legend.position = 'bottom'
-    ) +
+    manchester_coords +
+    manchester_theme +
     scale_fill_distiller( name = paste("Price per metre\npaid(", target_year, ")", sep = ""), palette = "YlOrRd", direction = 1, na.value = "grey95")
+    
 price_paid_per_m
 ```
+
 # Create figure 1
 ```{r}
 label_a <- textGrob("A", gp = gpar(fontface = "bold", fontsize = 12))
@@ -271,9 +261,6 @@ useful_greenspace_inside_m60 <- st_intersection(useful_greenspace, m60_interior)
 ```
 
 ```{r}
-PLOT_PADDING_Y = 200
-PLOT_PADDING_X = 2000
-
 greenspace = ggplot() +
     coord_fixed() +
     geom_sf(data = m60_ringroad_shape, aes(fill = "M60 Ring Road")) +
@@ -290,20 +277,12 @@ greenspace = ggplot() +
       ),
       na.value = "grey95"
     ) +
-    coord_sf(
-      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
-      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
-      expand = FALSE
-    ) +
-    theme_minimal() + 
-    theme_void() + 
+    manchester_coords +
+    manchester_theme +
     theme(
-      legend.box      = "vertical",
-      legend.title    = element_text(face = "bold", size = 7),
-      legend.text =  element_text(size = 6),
-      legend.position = 'bottom',
       legend.key.size = unit(0.3, "cm")
-    ) 
+    )
+    
 greenspace
 ```
 
@@ -316,18 +295,10 @@ canopy_m60
 
 
 ```{r}
-PLOT_PADDING_Y = 200
-PLOT_PADDING_X = 2000
-
 canopy = ggplot() +
     coord_fixed() +
     geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
-    geom_sf(data = canopy_m60, colour = NA, aes(fill = mean)) + 
-    coord_sf(
-      xlim = c(map_plot_extent['xmin'] - PLOT_PADDING_X, map_plot_extent['xmax'] + PLOT_PADDING_X), 
-      ylim = c(map_plot_extent['ymin'] - PLOT_PADDING_Y, map_plot_extent['ymax'] + PLOT_PADDING_Y), 
-      expand = FALSE
-    ) +  
+    geom_sf(data = canopy_m60, colour = NA, aes(fill = mean)) +
     scale_fill_continuous_sequential(
       palette = "Dark Mint",
       rev = TRUE,              # Light (low) to dark (high)
@@ -336,14 +307,9 @@ canopy = ggplot() +
       l1 = 20,                 # Deepen the darkest green for more contrast
       name = "Mean Tree\nHeight (m)"
     ) +
-    theme_minimal() + 
-    theme_void() + 
-    theme(
-      legend.box      = "vertical",
-      legend.title    = element_text(face = "bold", size = 7),
-      legend.text =  element_text(size = 6),
-      legend.position = 'bottom'
-    )
+    manchester_coords +
+    manchester_theme
+
 canopy
 ```
 
@@ -379,4 +345,18 @@ grid.arrange(
 )
 
 dev.off()
+```
+
+# Proposal
+Create overlay
+
+Wards shape file:
+Wards (December 2026) Boundaries UK BFC
+https://geoportal.statistics.gov.uk/datasets/48ebe44e4ea64ec681e426cf94a60bcc/explore?location=53.468143%2C-2.168954%2C13
+Date updated 12/11/2026
+Source: Office for National Statistics licensed under the Open Government Licence v.3.0
+Contains OS data © Crown copyright and database right [year]
+
+```{r}
+
 ```
