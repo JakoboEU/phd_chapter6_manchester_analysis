@@ -358,5 +358,15 @@ Source: Office for National Statistics licensed under the Open Government Licenc
 Contains OS data © Crown copyright and database right [year]
 
 ```{r}
+central_square = st_read(to_external_location('Survey/CentralArea.shp'))
+```
 
+```{r}
+ggplot() +
+    coord_fixed() +
+    geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
+    geom_sf(data = central_square, fill = "thistle") +
+    geom_sf(data = opp_inside, fill = "green") +
+    manchester_coords +
+    manchester_theme
 ```
