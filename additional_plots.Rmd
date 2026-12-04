@@ -362,11 +362,100 @@ central_square = st_read(to_external_location('Survey/CentralArea.shp'))
 ```
 
 ```{r}
-ggplot() +
+inset = ggplot() +
     coord_fixed() +
     geom_sf(data = m60_ringroad_shape, fill = NA, colour = "darkblue", linewidth = 1) +
-    geom_sf(data = central_square, fill = "thistle") +
+    geom_sf(data = central_square, fill = "snow3") +
     geom_sf(data = opp_inside, fill = "green") +
+    geom_sf(data = core_inside, fill = "darkgreen") +
     manchester_coords +
     manchester_theme
+inset
 ```
+Looking for:
+* 2: mixed multi-layer woodland
+* 5: mature large-tree canopy / woodland
+* 8: shrub–small-tree mosaic / young scrub-woodland
+```{r}
+core_central <- st_intersection(nature_of_importance, central_square)
+opp_central  <- st_intersection(nature_possible_importance, central_square)
+```
+
+```{r}
+central_plot_extent = st_bbox(central_square)
+```
+
+```{r}
+proposal_stats = st_read(to_external_location('Survey/CentralArea/proposal.shp'))
+proposal_green = st_read(to_external_location('Survey/CentralArea/proposal_greenspace.shp'))
+```
+
+```{r}
+proposal = ggplot() +
+    coord_fixed() +
+    geom_sf(data = central_square, aes(fill = "Central Plan")) +
+    geom_sf(data = core_central, aes(fill = "Core Local Nature Sites")) + 
+    geom_sf(data = opp_central, aes(fill = "Opportunity Areas")) + 
+    geom_sf(data = proposal_green, aes(fill = "Proposed Opportunity Areas")) +
+    geom_sf(data = proposal_stats, aes(fill = "Habitat Sites")) +
+    scale_fill_manual(
+      name = "Legend", # Or set to NULL to hide the legend title
+      values = c(
+        "Core Local Nature Sites" = "darkgreen",
+        "Opportunity Areas" = "green",
+        "Central Plan" = "snow3",
+        "Habitat Sites" = "deeppink",
+        "Proposed Opportunity Areas" = "royalblue4"
+      )
+    ) +
+    coord_sf(
+      xlim = c(central_plot_extent['xmin'] - MANCHESTER_PLOT_PADDING_X, central_plot_extent['xmax'] + MANCHESTER_PLOT_PADDING_X), 
+      ylim = c(central_plot_extent['ymin'] - MANCHESTER_PLOT_PADDING_Y, central_plot_extent['ymax'] + MANCHESTER_PLOT_PADDING_Y), 
+      expand = FALSE
+    ) +
+    manchester_theme +
+    theme(
+      legend.key.size = unit(0.3, "cm")
+    ) +
+  guides(fill=guide_legend(nrow=2,byrow=TRUE))
+    
+proposal
+```
+
+```{r}
+label_a <- textGrob("A", gp = gpar(fontface = "bold", fontsize = 12))
+label_b <- textGrob("B", gp = gpar(fontface = "bold", fontsize = 12))
+
+layout_matrix <- rbind(
+  c(1,  2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2),
+  c(2,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2)
+)
+
+jpeg('output/proposal.jpg', width = 1800, height = 1500, units = "px", res = 300)
+# Create a list of grobs in the order of the layout matrix
+grobs_list <- list(
+  label_a, proposal,
+  label_b, inset
+)
+
+# Arrange the grobs using the layout matrix
+grid.arrange(
+  grobs = grobs_list,
+  layout_matrix = layout_matrix,
+  respect = TRUE
+)
+
+dev.off()
+```
+
